@@ -1,0 +1,14 @@
+services:
+  mintly:
+    build: .
+    ports:
+      # Keep the app private; put Nginx/TLS in front on the host.
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - mintly-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  mintly-data:
