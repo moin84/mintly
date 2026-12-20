@@ -147,12 +147,13 @@ handling, credential round-trips, setup tokens, webhook secrets, and setup persi
   and make setup/state shared; the current single-instance design assumes one container.
 - Production TLS: terminate at Nginx/Alb/Cloudflare, keep the webhook secret, restrict the setup
   page, and back up the database.
+- `deploy/nginx/mintly.conf` is a complete Nginx server block for
+  `mintly-moin84.duckdns.org`, expecting the certificate at
+  `/etc/letsencrypt/live/mintly-moin84.duckdns.org/`. Before the first certificate exists, use
+  a temporary HTTP-only proxy and run `certbot --nginx -d mintly-moin84.duckdns.org`; then install
+  the full config. Replace the hostname and cert paths if you use a different domain or an IP
+  certificate.
 - The local implementation encrypts secrets with Fernet using `MINTLY_ENCRYPTION_KEY`. For
-  production, replace it with AWS KMS envelope encryption and KMS-scoped IAM; the rest of the
-  code only needs an encrypt/decrypt port.
-- This repository does not deploy to AWS or configure Nginx certificates. Include
-  `deploy/nginx/mintly.conf` for the reverse-proxy/TLS layer and run the container on your host
-  or ECS/EC2.
 - Scheduled reports, inline edit/confirm callbacks, and multi-instance coordination are documented
   as next steps; this MVP processes each message immediately and logs expenses without a pending
   confirmation step.
