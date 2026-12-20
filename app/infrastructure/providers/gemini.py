@@ -86,27 +86,6 @@ class GeminiTranscriber(Transcriber):
             raise GeminiError("empty Gemini response")
         return text
 
-    async def _generate(self, payload: dict[str, Any]) -> str:
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self._model}:generateContent"
-        )
-        response = await self._http.post(
-            url,
-            headers={"x-goog-api-key": self._api_key},
-            json=payload,
-        )
-        if response.status_code >= 400:
-            raise GeminiError(f"Gemini request failed: {response.status_code}")
-        try:
-            candidates = response.json().get("candidates", [])
-            text = candidates[0]["content"]["parts"][0].get("text", "")
-        except (KeyError, IndexError, TypeError) as exc:
-            raise GeminiError("unexpected Gemini response") from exc
-        if not text:
-            raise GeminiError("empty Gemini response")
-        return text
-
 
 class GeminiExtractor(Extractor):
     name = "gemini"
@@ -220,7 +199,8 @@ class GeminiReportGenerator(ReportGenerator):
             },
         }
         prompt = (
-            "Write a concise, friendly spending report using only these numbers. "
+            "Write a concise, friendly spending report as plain text only. "
+            "Do not return JSON, keys, or code fences. Use only these numbers. "
             "Do not add or calculate new totals. Include 1-3 observations and 1-3 concrete "
             f"savings suggestions. Language: {language}. JSON data:\n{json.dumps(payload, ensure_ascii=False)}"
         )

@@ -208,10 +208,10 @@ async def test_report_uses_narrator_and_falls_back() -> None:
         name = "fake"
 
         async def generate(self, facts, language: str = "en", api_key: str = "") -> str:
-            return "AI report"
+            return "AI report with a full sentence long enough to pass the length check and include plenty of useful details for the reader."
 
     outcome = await ReportUseCase(sheets, store, Narrator(), FakeClock()).generate(1, "week")
-    assert outcome.text == "AI report"
+    assert "AI report with a full sentence" in outcome.text
 
     class Failing:
         name = "bad"
@@ -241,3 +241,31 @@ async def test_transcriber_falls_back_when_first_fails() -> None:
     text, provider = await router.transcribe(b"audio", "a.ogg", "audio/ogg")
     assert text == "Bus 2.25"
     assert provider == "good"
+
+
+@pytest.mark.asyncio
+async def test_short_report_falls_back_to_template() -> None:
+    store = FakeStore()
+    store.connections[1] = connection()
+    sheets = FakeSheets(
+        [
+            Expense(
+                amount=Decimal(10),
+                currency="USD",
+                merchant="A",
+                description="a",
+                purchase_date=date(2026, 12, 18),
+                category="Food & Dining",
+            )
+        ]
+    )
+
+    class ShortNarrator:
+        name = "short"
+
+        async def generate(self, facts, language: str = "en", api_key: str = "") -> str:
+            return "Here is your spending"
+
+    outcome = await ReportUseCase(sheets, store, ShortNarrator(), FakeClock()).generate(1, "week")
+    assert "Your week report" in outcome.text
+    assert "Total: $10.00" in outcome.text

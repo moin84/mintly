@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -35,16 +35,23 @@ def _cell(row: list[Any], index: int, default: str = "") -> str:
 
 
 def _parse_datetime(value: str) -> datetime:
+    text = str(value).strip()
+    if not text:
+        raise SheetError("invalid timestamp in sheet")
     try:
-        return datetime.fromisoformat(value)
+        return datetime.fromisoformat(text)
+    except ValueError:
+        pass
+    try:
+        return datetime(1899, 12, 30) + timedelta(days=float(text))
     except ValueError as exc:
         raise SheetError("invalid timestamp in sheet") from exc
 
 
 def _parse_date(value: str) -> date:
     try:
-        return date.fromisoformat(value)
-    except ValueError as exc:
+        return _parse_datetime(value).date()
+    except SheetError as exc:
         raise SheetError("invalid purchase_date in sheet") from exc
 
 
@@ -87,13 +94,20 @@ class GoogleSheetsRepository:
         response = await self._http.get(
             self._spreadsheet_url(spreadsheet_id),
             headers={"Authorization": f"Bearer {token}"},
-            params={"fields": "properties.title"},
+            params={"fields": "sheets.properties.title,properties.title"},
         )
         if response.status_code == 401:
             raise CredentialError("Google credentials were rejected")
         if response.status_code >= 400:
             raise SheetError("could not access the Google Sheet")
-        return response.json().get("properties", {}).get("title", "Google Sheet")
+        data = response.json()
+        titles = [
+            sheet.get("properties", {}).get("title")
+            for sheet in data.get("sheets", [])
+        ]
+        if "Expenses" not in titles:
+            raise SheetError("sheet must contain an Expenses tab")
+        return data.get("properties", {}).get("title", "Google Sheet")
 
     async def append_expense(self, connection: UserConnection, expense: Expense) -> None:
         token = await self._access_token(connection.google_refresh_token)
@@ -125,7 +139,9 @@ class GoogleSheetsRepository:
         if response.status_code == 401:
             raise CredentialError("Google credentials were rejected")
         if response.status_code >= 400:
-            raise SheetError("could not append the expense")
+            raise SheetError(
+                f"could not append the expense (HTTP {response.status_code})"
+            )
 
     async def read_expenses(
         self,

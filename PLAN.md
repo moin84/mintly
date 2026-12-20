@@ -11,13 +11,21 @@ Last updated: 2026-12-20
 > tier includes audio input, free-tier quotas/terms, Google OAuth verification/refresh-token
 > rules, and current Google Sheets scopes. Free tiers and quotas change.
 
+> **Current behavior:** this is the original build plan. The MVP is implemented and has been
+> deployed to a test EC2/Docker/Nginx/Certbot setup, but it is not production-hardened. The
+> current build does **not** implement scheduled reports, inline confirmation/edit flows,
+> natural-language question answering, per-user allowlists, KMS encryption (it uses Fernet), or
+> multi-instance/shared state. See `README.md` and `docs/` for current behavior and runbooks.
+
 ## Implementation status (2026-12-20)
 
 The MVP code is implemented in this repository: FastAPI webhook/setup, SQLite credential store,
 Google OAuth/Sheets adapter, Gemini/Cloudflare/Groq/Nemotron adapters and fallback routing,
-per-user key/sheet isolation, reports, Docker/Compose, and tests. It is not yet deployed to AWS,
-and production KMS, scheduled reports, inline confirmation/edit flows, and multi-instance state
-remain next steps. See `README.md` for run instructions and limitations.
+per-user key/sheet isolation, reports, Docker/Compose, and tests. It has been deployed to a test
+EC2/Docker/Nginx/Certbot setup for verification, but is not production-hardened. Production KMS,
+scheduled reports, inline confirmation/edit flows, natural-language Q&A, allowlists, and
+multi-instance state remain next steps. See `README.md` and `docs/` for run instructions and
+limitations.
 
 ## 1. Product summary
 

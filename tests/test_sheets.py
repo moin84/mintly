@@ -4,7 +4,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from app.domain.models import UserConnection
+from app.domain.models import SheetError, UserConnection
 from app.infrastructure.sheets import GoogleSheetsRepository
 
 
@@ -103,3 +103,72 @@ async def test_appends_expected_values() -> None:
         )
 
     assert "2.25" in seen["body"]  # type: ignore[operator]
+
+
+@pytest.mark.asyncio
+async def test_verify_sheet_requires_expenses_tab() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://oauth2.googleapis.com/token":
+            return httpx.Response(200, json={"access_token": "token"})
+        if "/values/" not in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "properties": {"title": "My Sheet"},
+                    "sheets": [{"properties": {"title": "Sheet1"}}],
+                },
+            )
+        return httpx.Response(404, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        repo = GoogleSheetsRepository(http, "client", "secret")
+        with pytest.raises(SheetError):
+            await repo.verify_sheet("sheet", "refresh")
+
+
+@pytest.mark.asyncio
+async def test_reads_google_serial_date() -> None:
+    header = [
+        "timestamp",
+        "update_id",
+        "chat_id",
+        "user_id",
+        "amount",
+        "currency",
+        "merchant",
+        "description",
+        "purchase_date",
+        "category",
+        "confidence",
+        "raw_text",
+        "status",
+    ]
+    row = [
+        "2026-12-20T00:00:00+00:00",
+        "10",
+        "1",
+        "1",
+        "4.50",
+        "BDT",
+        "Cafe",
+        "coffee",
+        "46375",
+        "Food & Dining",
+        "0.90",
+        "",
+        "confirmed",
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://oauth2.googleapis.com/token":
+            return httpx.Response(200, json={"access_token": "token"})
+        if "/values/Expenses" in str(request.url):
+            return httpx.Response(200, json={"values": [header, row]})
+        return httpx.Response(404, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        repo = GoogleSheetsRepository(http, "client", "secret")
+        expenses = await repo.read_expenses(connection(), date(2026, 12, 1), date(2026, 12, 31))
+
+    assert len(expenses) == 1
+    assert expenses[0].purchase_date == date(2026, 12, 19)

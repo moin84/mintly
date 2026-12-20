@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -75,4 +76,55 @@ def render_report_template(facts: ReportFacts) -> str:
     if not suggestions:
         suggestions.append("Keep tracking for a few more weeks to spot a recurring pattern.")
     lines.append("Suggestion: " + " ".join(suggestions))
+    return "\n".join(lines)
+
+
+def normalize_report_text(text: str, facts: ReportFacts) -> str:
+    """Convert a JSON-ish model response into readable prose when needed."""
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if len(lines) >= 2 and lines[0].startswith("```") and lines[-1].startswith("```"):
+            stripped = "\n".join(lines[1:-1]).strip()
+
+    if not stripped.startswith(("{", "[")):
+        return text
+
+    try:
+        payload = json.loads(stripped)
+    except json.JSONDecodeError:
+        return text
+    if not isinstance(payload, dict):
+        return text
+
+    observations = payload.get("observations") or []
+    suggestions = payload.get("savings_suggestions") or []
+    if not observations and not suggestions:
+        return render_report_template(facts)
+
+    lines = [
+        (
+            f"Here is your spending report for the {facts.period} of "
+            f"{facts.start.isoformat()} to {facts.end.isoformat()}."
+        )
+    ]
+    if facts.count == 0:
+        lines.append("You had 0 transactions recorded for this period.")
+    else:
+        lines.append(f"Total: ${facts.total:,.2f} across {facts.count} transaction(s).")
+        for category in facts.top_categories(3):
+            share = (category.total / facts.total * 100) if facts.total else Decimal(0)
+            lines.append(f"- {category.category}: ${category.total:,.2f} ({share:.1f}%)")
+        if facts.largest:
+            lines.append(
+                f"- Largest: ${facts.largest.amount:,.2f} to "
+                f"{facts.largest.merchant or facts.largest.description}"
+            )
+
+    if observations:
+        lines.extend(["", "Observations:"])
+        lines.extend(f"- {item}" for item in observations)
+    if suggestions:
+        lines.extend(["", "Savings suggestions:"])
+        lines.extend(f"- {item}" for item in suggestions)
     return "\n".join(lines)

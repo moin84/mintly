@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 
 from app.application.reporting import (
     build_report_facts,
+    normalize_report_text,
     period_bounds,
     render_report_template,
 )
@@ -234,14 +235,21 @@ class ReportUseCase:
                 *period_bounds(period, self._clock.now()),
             )
             facts = build_report_facts(period, expenses, self._clock.now())
-            try:
-                text = await self._narrator.generate(
-                    facts,
-                    api_key=connection.gemini_api_key,
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("report narrator failed: %s", exc)
+            if facts.count == 0:
                 text = render_report_template(facts)
+            else:
+                try:
+                    text = await self._narrator.generate(
+                        facts,
+                        api_key=connection.gemini_api_key,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("report narrator failed: %s", exc)
+                    text = render_report_template(facts)
+                text = normalize_report_text(text, facts)
+                if len(text.strip()) < 100:
+                    logger.warning("report text too short; using template")
+                    text = render_report_template(facts)
             return ReportOutcome(text)
         except Exception as exc:  # noqa: BLE001
             logger.warning("report failed for chat %s: %s", chat_id, exc)
